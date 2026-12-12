@@ -83,6 +83,18 @@ class AuthTests(unittest.TestCase):
                 self.assertEqual(response.status_code, 401)
         self.assertEqual(db.session.scalar(db.text("SELECT COUNT(*) FROM teams")), 0)
 
+    def test_identity_fields_in_body_are_ignored(self):
+        # SR-10, T-10, D-01: the acting user comes from the session, not from admin_id/author_id.
+        alice_id, alice = self.account("alice")
+        bob_id, bob = self.account("bob")
+        team = self.client.post("/teams", json={"name": "X", "admin_id": alice_id}, headers=bob)
+        self.assertEqual(team.status_code, 201)
+        self.assertEqual(team.json["admin_id"], bob_id)
+        task = self.client.post(f"/teams/{team.json['id']}/tasks",
+                                json={"title": "Y", "author_id": alice_id}, headers=bob)
+        self.assertEqual(task.status_code, 201)
+        self.assertEqual(task.json["author_id"], bob_id)
+
 
 if __name__ == "__main__":
     unittest.main()

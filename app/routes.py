@@ -1,8 +1,9 @@
 import os
 
-from flask import Blueprint, abort, jsonify, request, send_from_directory
+from flask import Blueprint, abort, g, jsonify, request, send_from_directory
 from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
+from werkzeug.security import generate_password_hash
 
 from .extensions import db
 from .models import Task, TaskStatus, Team, TeamMember, User
@@ -65,8 +66,12 @@ def health():
 
 @bp.post("/users")
 def create_user():
-    username = require_str(get_json(), "username")
-    user = User(username=username)
+    data = get_json()
+    username = require_str(data, "username")
+    password = data.get("password")
+    if len(username) > 64 or not isinstance(password, str) or not 12 <= len(password) <= 128:
+        abort(400, "Имя: до 64 символов; пароль: от 12 до 128 символов")
+    user = User(username=username, password_hash=generate_password_hash(password))
     db.session.add(user)
     try:
         db.session.commit()
@@ -86,8 +91,7 @@ def list_users():
 def create_team():
     data = get_json()
     name = require_str(data, "name")
-    admin_id = require_int(data, "admin_id")
-    get_or_404(User, admin_id, "Пользователь")
+    admin_id = g.user.id
 
     team = Team(name=name, admin_id=admin_id)
     team.members.append(TeamMember(user_id=admin_id))
@@ -119,7 +123,7 @@ def create_task(team_id):
     team = get_or_404(Team, team_id, "Команда")
     data = get_json()
     title = require_str(data, "title")
-    author_id = require_int(data, "author_id")
+    author_id = g.user.id
     description = data.get("description", "")
     if not isinstance(description, str):
         abort(400, "Поле 'description' должно быть строкой")
@@ -169,7 +173,6 @@ def set_assignee(task_id):
 def set_status(task_id):
     task = get_or_404(Task, task_id, "Задача")
     data = get_json()
-    user_id = require_int(data, "user_id")
     status = require_str(data, "status")
 
     try:
@@ -177,7 +180,7 @@ def set_status(task_id):
     except ValueError:
         allowed = ", ".join(s.value for s in TaskStatus)
         abort(400, f"Неизвестный статус. Допустимые: {allowed}")
-    if task.assignee_id is None or task.assignee_id != user_id:
+    if task.assignee_id is None or task.assignee_id != g.user.id:
         abort(400, "Статус может менять только исполнитель задачи")
 
     task.status = new_status

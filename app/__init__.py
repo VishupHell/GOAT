@@ -22,7 +22,8 @@ def create_app():
 
     app.register_blueprint(bp)
 
-    from .auth import bp as auth_bp, authenticate
+    from .auth import authenticate
+    from .auth import bp as auth_bp
 
     app.register_blueprint(auth_bp)
     app.before_request(authenticate)

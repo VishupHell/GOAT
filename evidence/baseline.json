@@ -1,0 +1,8 @@
+{
+  "commit": "d9ffd4ad7c4034dc29c92fdb08496f2ec8b330f9",
+  "method": "Flask test client; SQLite; fresh synthetic data; no authentication",
+  "anonymous_task_read": 200,
+  "forged_assignee_status_update": 200,
+  "anonymous_team_member_addition": 201,
+  "observed_status_after_forgery": "done"
+}

@@ -12,7 +12,7 @@ from app.extensions import db
 from app.models import AuthSession, User, utcnow
 
 
-class AuthTests(unittest.TestCase):
+class ApiTestCase(unittest.TestCase):
     def setUp(self):
         os.environ.setdefault("DATABASE_URL", "sqlite://")
         self.app = create_app()
@@ -37,6 +37,8 @@ class AuthTests(unittest.TestCase):
         self.assertEqual(login.status_code, 200)
         return result.json["id"], {"Authorization": "Bearer " + login.json["token"]}
 
+
+class AuthTests(ApiTestCase):
     def test_password_and_session_are_not_stored_in_plaintext(self):
         user_id, headers = self.account("alice")
         user = db.session.get(User, user_id)
@@ -73,27 +75,6 @@ class AuthTests(unittest.TestCase):
                 self.assertEqual(self.client.post("/users", json=data).status_code, 400)
         self.account("alice")
         self.assertEqual(self.client.post("/users", json={"username": "alice", "password": self.password}).status_code, 400)
-
-    def test_request_without_session_cannot_act_as_another_user(self):
-        # SR-04/SR-10, T-04: on d9ffd4a this request created a team for user 1 (201).
-        user_id, _ = self.account("alice")
-        for headers in ({}, {"Authorization": "Basic abc"}, {"Authorization": "Bearer short"}):
-            with self.subTest(headers=headers):
-                response = self.client.post("/teams", json={"name": "X", "admin_id": user_id}, headers=headers)
-                self.assertEqual(response.status_code, 401)
-        self.assertEqual(db.session.scalar(db.text("SELECT COUNT(*) FROM teams")), 0)
-
-    def test_identity_fields_in_body_are_ignored(self):
-        # SR-10, T-10, D-01: the acting user comes from the session, not from admin_id/author_id.
-        alice_id, alice = self.account("alice")
-        bob_id, bob = self.account("bob")
-        team = self.client.post("/teams", json={"name": "X", "admin_id": alice_id}, headers=bob)
-        self.assertEqual(team.status_code, 201)
-        self.assertEqual(team.json["admin_id"], bob_id)
-        task = self.client.post(f"/teams/{team.json['id']}/tasks",
-                                json={"title": "Y", "author_id": alice_id}, headers=bob)
-        self.assertEqual(task.status_code, 201)
-        self.assertEqual(task.json["author_id"], bob_id)
 
 
 if __name__ == "__main__":

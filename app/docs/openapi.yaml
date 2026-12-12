@@ -1,14 +1,18 @@
 openapi: 3.0.3
 info:
   title: КоЗа API
-  version: 0.1.0
+  version: 0.2.0
   description: |
     Минимальная версия API управления командными задачами.
 
-    Аутентификации пока нет: пользователь, выполняющий действие, передаётся
-    в теле запроса (`author_id`, `user_id`) и никак не проверяется.
+    После регистрации POST /users войдите через POST /login.
+    Защищённые операции требуют Authorization: Bearer <token>. Сессия живёт 8 часов.
+    admin_id, author_id, user_id и role не определяют действующего пользователя.
+    В POST /teams/{team_id}/members поле user_id задаёт адресата приглашения.
 servers:
   - url: /
+security:
+  - bearerAuth: []
 tags:
   - name: service
   - name: users
@@ -18,6 +22,7 @@ tags:
 paths:
   /health:
     get:
+      security: []
       tags: [service]
       summary: Проверка работоспособности приложения и БД
       responses:
@@ -45,16 +50,18 @@ paths:
                 items: { $ref: "#/components/schemas/User" }
     post:
       tags: [users]
-      summary: Создать пользователя
+      security: []
+      summary: Зарегистрировать пользователя
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [username]
+              required: [username, password]
               properties:
-                username: { type: string, example: alice }
+                username: { type: string, maxLength: 64, example: alice }
+                password: { type: string, minLength: 12, maxLength: 128, writeOnly: true }
       responses:
         "201":
           description: Пользователь создан
@@ -67,17 +74,16 @@ paths:
     post:
       tags: [teams]
       summary: Создать команду
-      description: Пользователь `admin_id` становится администратором и первым участником команды.
+      description: Текущий пользователь становится администратором и первым участником команды.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [name, admin_id]
+              required: [name]
               properties:
                 name: { type: string, example: Backend }
-                admin_id: { type: integer, example: 1 }
       responses:
         "201":
           description: Команда создана
@@ -106,7 +112,7 @@ paths:
       - $ref: "#/components/parameters/TeamId"
     post:
       tags: [teams]
-      summary: Добавить участника в команду
+      summary: Пригласить пользователя (только администратор)
       requestBody:
         required: true
         content:
@@ -118,10 +124,7 @@ paths:
                 user_id: { type: integer, example: 2 }
       responses:
         "201":
-          description: Участник добавлен, возвращается обновлённая команда
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Team" }
+          description: Приглашение создано; состав изменится после принятия адресатом
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
 
@@ -143,18 +146,17 @@ paths:
     post:
       tags: [tasks]
       summary: Создать задачу
-      description: Исполнитель, если указан, должен быть участником команды.
+      description: Создаёт только администратор. Исполнитель должен быть участником команды.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [title, author_id]
+              required: [title]
               properties:
                 title: { type: string, example: Починить вход }
                 description: { type: string, example: Падает при пустом пароле }
-                author_id: { type: integer, example: 1 }
                 assignee_id: { type: integer, nullable: true, example: 2 }
       responses:
         "201":
@@ -179,13 +181,20 @@ paths:
               schema: { $ref: "#/components/schemas/Task" }
         "404": { $ref: "#/components/responses/NotFound" }
 
+    delete:
+      tags: [tasks]
+      summary: Удалить задачу (только администратор команды)
+      responses:
+        "204": { description: Задача удалена }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
   /tasks/{task_id}/assignee:
     parameters:
       - $ref: "#/components/parameters/TaskId"
     patch:
       tags: [tasks]
       summary: Назначить исполнителя
-      description: Исполнитель должен быть участником команды задачи.
+      description: Назначает только администратор. Исполнитель должен быть участником команды задачи.
       requestBody:
         required: true
         content:
@@ -210,16 +219,15 @@ paths:
     patch:
       tags: [tasks]
       summary: Сменить статус задачи
-      description: Статус может менять только назначенный исполнитель (`user_id` равен `assignee_id`).
+      description: Статус меняет назначенный исполнитель или администратор команды; членство проверяется заново.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [user_id, status]
+              required: [status]
               properties:
-                user_id: { type: integer, example: 2 }
                 status: { $ref: "#/components/schemas/TaskStatus" }
       responses:
         "200":
@@ -230,7 +238,87 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
 
+  /login:
+    post:
+      security: []
+      tags: [users]
+      summary: Вход по имени и паролю
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username: { type: string, maxLength: 64 }
+                password: { type: string, minLength: 12, maxLength: 128, writeOnly: true }
+      responses:
+        "200":
+          description: Токен выдаётся один раз; Cache-Control no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token: { type: string }
+                  token_type: { type: string, enum: [Bearer] }
+                  expires_in: { type: integer, example: 28800 }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /logout:
+    post:
+      tags: [users]
+      summary: Отозвать текущую сессию
+      responses:
+        "204": { description: Сессия отозвана }
+
+  /teams/{team_id}/invitations/accept:
+    parameters:
+      - $ref: "#/components/parameters/TeamId"
+    post:
+      tags: [teams]
+      summary: Принять своё приглашение в команду
+      responses:
+        "201": { description: Участник добавлен }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /teams/{team_id}/members/{user_id}:
+    parameters:
+      - $ref: "#/components/parameters/TeamId"
+      - name: user_id
+        in: path
+        required: true
+        schema: { type: integer }
+    delete:
+      tags: [teams]
+      summary: Удалить участника (только администратор); назначенные ему задачи освобождаются
+      responses:
+        "204": { description: Участник удалён; администратор удалить себя не может }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /docs:
+    get:
+      security: []
+      tags: [service]
+      summary: Swagger UI (требует CDN в браузере)
+      responses:
+        "200": { description: HTML }
+
+  /openapi.yaml:
+    get:
+      security: []
+      tags: [service]
+      summary: Спецификация API
+      responses:
+        "200": { description: OpenAPI YAML }
+
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
   parameters:
     TeamId:
       name: team_id
@@ -279,6 +367,10 @@ components:
         error: { type: string }
 
   responses:
+    Unauthorized:
+      description: Нет действующей сессии
+    Forbidden:
+      description: Недостаточно прав или нет приглашения
     BadRequest:
       description: Некорректный запрос или нарушено правило предметной области
       content:

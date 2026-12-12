@@ -3,6 +3,7 @@ import os
 from flask import Blueprint, abort, jsonify, request, send_from_directory
 from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
+from werkzeug.security import generate_password_hash
 
 from .extensions import db
 from .models import Task, TaskStatus, Team, TeamMember, User
@@ -65,8 +66,12 @@ def health():
 
 @bp.post("/users")
 def create_user():
-    username = require_str(get_json(), "username")
-    user = User(username=username)
+    data = get_json()
+    username = require_str(data, "username")
+    password = data.get("password")
+    if len(username) > 64 or not isinstance(password, str) or not 12 <= len(password) <= 128:
+        abort(400, "Имя: до 64 символов; пароль: от 12 до 128 символов")
+    user = User(username=username, password_hash=generate_password_hash(password))
     db.session.add(user)
     try:
         db.session.commit()

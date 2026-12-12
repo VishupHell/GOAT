@@ -19,10 +19,28 @@ class User(db.Model):
 
     id = db.Column(db.Integer, primary_key=True)
     username = db.Column(db.String(64), unique=True, nullable=False)
+    password_hash = db.Column(db.String(256), nullable=False)
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
 
     def to_dict(self):
         return {"id": self.id, "username": self.username}
+
+
+class AuthSession(db.Model):
+    __tablename__ = "auth_sessions"
+
+    token_hash = db.Column(db.String(64), primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    expires_at = db.Column(db.DateTime(timezone=True), nullable=False)
+
+    user = db.relationship("User")
+
+
+class TeamInvitation(db.Model):
+    __tablename__ = "team_invitations"
+
+    team_id = db.Column(db.Integer, db.ForeignKey("teams.id", ondelete="CASCADE"), primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
 
 
 class TeamMember(db.Model):

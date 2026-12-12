@@ -12,9 +12,6 @@ RUN pip install --no-cache-dir pip==26.3.1 \
     && pip install --no-cache-dir -r requirements.txt && pip check \
     && pip uninstall -y setuptools
 
-# Deliberate trade-off: the base image is pinned by digest, but OS packages are
-# upgraded at build time to close known CVEs, so two builds may differ in OS
-# package versions. Rebuild and rescan the image (Trivy) before each release.
 RUN apt-get update && apt-get upgrade -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 

@@ -12,3 +12,14 @@
 | SR-08 | Администратор может назначить исполнителем задачи только действующего участника той же команды.                                                                                  | При создании задачи с исполнителем из другой команды либо вне команды запрос отклоняется; задача с таким назначением не появляется.                                                                            | T-08, D-02 |
 | SR-09 | Удалённый из команды пользователь сразу теряет доступ к её задачам и возможность менять статус ранее назначенных ему задач.                                                                                  | После удаления B администратором запрос B на чтение задачи и запрос на смену её статуса отклоняются.                                                                            | T-09, D-01, D-03 |
 | SR-10 | Сервер определяет действующего пользователя и его права по подтверждённой сессии, а не по userId и роли из запроса.                                                                                  | Обычный пользователь передаёт ID/роль администратора в теле запроса → административное действие не выполняется.                                                                            | T-04, T-10, D-01, D-03 |
+
+## Реализация и фактические проверки EK3
+
+| Требования | Реализация / решение | Автоматизированные проверки |
+| --- | --- | --- |
+| SR-01, SR-04, SR-09, SR-10 | app/auth.py, require_member в app/routes.py; D-01 | tests/test_auth.py, test_actor_is_taken_from_session, test_removal_revokes_existing_session_and_unassigns_tasks; E-01, E-02 |
+| SR-02, SR-03, SR-07, SR-08 | require_admin, create_task, set_assignee, set_status, delete_task; D-02 | test_member_cannot_spoof_admin_or_assignee, test_external_assignee_is_rejected_without_state_change, test_admin_can_delete_task; E-02 |
+| SR-05, SR-06, SR-09, SR-10 | приглашения, accept_invitation, remove_member; D-03 | test_invitation_requires_admin_and_only_addressee_accepts, test_removal_revokes_existing_session_and_unassigns_tasks; E-02 |
+
+Имена тестов находятся в tests/test_permissions.py, если не указан другой файл.
+Идентификаторы E-* разрешаются в [индексе свидетельств](RELEASE.md).

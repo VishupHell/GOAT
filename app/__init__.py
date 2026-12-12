@@ -9,6 +9,7 @@ from .extensions import db, migrate
 def create_app():
     app = Flask(__name__)
     app.config["SQLALCHEMY_DATABASE_URI"] = os.environ["DATABASE_URL"]
+    app.config["MAX_CONTENT_LENGTH"] = 16 * 1024
     app.json.sort_keys = False
     app.json.ensure_ascii = False
 
@@ -20,6 +21,11 @@ def create_app():
     from .routes import bp
 
     app.register_blueprint(bp)
+
+    from .auth import bp as auth_bp, authenticate
+
+    app.register_blueprint(auth_bp)
+    app.before_request(authenticate)
 
     @app.errorhandler(HTTPException)
     def handle_http_error(err):

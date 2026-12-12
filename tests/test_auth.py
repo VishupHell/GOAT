@@ -12,7 +12,7 @@ from app.extensions import db
 from app.models import AuthSession, User, utcnow
 
 
-class AuthTests(unittest.TestCase):
+class ApiTestCase(unittest.TestCase):
     def setUp(self):
         os.environ.setdefault("DATABASE_URL", "sqlite://")
         self.app = create_app()
@@ -37,6 +37,8 @@ class AuthTests(unittest.TestCase):
         self.assertEqual(login.status_code, 200)
         return result.json["id"], {"Authorization": "Bearer " + login.json["token"]}
 
+
+class AuthTests(ApiTestCase):
     def test_password_and_session_are_not_stored_in_plaintext(self):
         user_id, headers = self.account("alice")
         user = db.session.get(User, user_id)
